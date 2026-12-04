@@ -61,7 +61,6 @@
         "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.cardano-smash-server-no-basic-auth"
       ],
       "refs": [
-        "^refs/tags/13\\.8\\.0\\.0\\^\\{\\}$",
         "^refs/tags/13\\.9\\.0\\.0\\^\\{\\}$"
       ]
     },
