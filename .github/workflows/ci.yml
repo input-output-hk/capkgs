@@ -40,21 +40,29 @@ jobs:
           pr_number: ${{ inputs.pr_number }}
           head_sha: ${{ inputs.head_sha }}
 
+      - name: Enable KVM for the VM test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Install Nix
-        uses: cachix/install-nix-action@08dcb3a5e62fa31e2da3d490afc4176ef55ecd72 # v30
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
-            trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ= cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
-            substituters = https://cache.iog.io https://cache.nixos.org/
             experimental-features = fetch-closure flakes nix-command
+            system-features = nixos-test benchmark big-parallel kvm
 
-      - name: Validate metadata and updater
+      - name: Validate configuration
         run: |
           set -euo pipefail
-          for file in projects.json packages.json exclusions.json; do
-            jq -e 'type == "object"' "$file" > /dev/null
-          done
-          nix develop --ignore-environment --keep CI \
-            --command crystal build --no-codegen packages.cr
-          nix-instantiate --parse flake.nix > /dev/null
-          nix-instantiate --parse lib.nix > /dev/null
+          nix develop ./dev --ignore-environment --keep CI \
+            --command nu -c 'use capkgs; capkgs check .'
+          # Names only: forcing a package would fetch its closure.
+          nix eval --json .#legacyPackages \
+            --apply 'builtins.mapAttrs (_: builtins.mapAttrs (_: builtins.mapAttrs (_: builtins.attrNames)))' \
+            > /dev/null
+
+      - name: Unit, workflow and VM tests
+        run: nix develop ./dev --ignore-environment --keep CI --command just check

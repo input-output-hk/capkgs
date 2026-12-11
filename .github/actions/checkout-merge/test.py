@@ -7,6 +7,7 @@ against temporary Git repositories and a stub GitHub API; never calls GitHub.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -52,7 +53,8 @@ class CheckoutReviewedPR(unittest.TestCase):
         bin_dir.mkdir()
         gh = bin_dir / "gh"
         gh.write_text(
-            "#!/usr/bin/env bash\nset -euo pipefail\n"
+            # The Nix build sandbox has no /usr/bin/env.
+            f"#!{shutil.which('bash')}\nset -euo pipefail\n"
             '[[ "$*" == "api repos/test/repo/pulls/1" ]]\n'
             ': > "$TEST_API_LOG"\n'
             'if [ -n "${TEST_ADVANCE_SHA:-}" ]; then\n'

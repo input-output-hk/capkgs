@@ -1,86 +1,73 @@
 # Content Addressed Packages
 
-A collection of content-addressed package closures.
+Release builds of Cardano and related tools, published as content-addressed
+Nix closures.
 
 ## Purpose
 
-This project aims to speed up development environment setup, reduce disk and CPU
-usage, and provide a smoother onboarding experience.
-
-That's achieved by evaluating and building, then converting them into their
-content-addressed form using `nix store make-content-addressed`.
-
-In this process, Nix calculates the hashes of the final output, as opposed
-to the default where the hash is calculated based on the attributes of a
-derivation.
-
-Once the final hash is known, no other user has to download the sources and run
-the evaluation steps anymore, and they can fully trust the cache if the hash
-matches.
-
-In a sense, this does for Nix programs what Nix does for other programs.
-
-Naturally, only packages that were actually built successfully are available in this fashion.
+Evaluating and building these projects is slow. Hydra builds each release
+once; capkgs converts the result with `nix store make-content-addressed` and
+uploads it. A content-addressed store path is named after its contents, so
+Nix verifies a download by itself: consumers need no trusted signing key, no
+substituter configuration, and no evaluation of the source project.
 
 ## Usage
 
-At the moment, this requires the experimental `fetch-closure` feature of Nix.
-You can enable it using the `--extra-experimental-features` flag, or in your configuration.
-Additionally, this flake will only work with the `flakes` feature, although you
-may fetch the `packages.json` from this repo and use the `closure` attribute to
-pass to `fetchClosure` with traditional Nix.
-
-Packages are referenced by a `<org>/<repo>/<version>/<name>` schema.
+Requires Nix `minimumNixVersion` (`nix/lib.nix`) or newer with the `flakes` and
+`fetch-closure` experimental features. Nix 2.17–2.34 hash self-referencing
+store paths differently and can't verify these closures; the flake says so
+instead of failing with a hash mismatch.
 
     {
       inputs.capkgs.url = "github:input-output-hk/capkgs";
-      outputs = {capkgs, ...}: {
+      outputs = { capkgs, ... }: {
         packages.x86_64-linux.cardano-node =
-         capkgs.packages.x86_64-linux.input-output-hk-cardano-node-8-2-0-pre-cardano-node-exe-cardano-node-8-2-0;
+          capkgs.legacyPackages.x86_64-linux.IntersectMBO.cardano-node.cardano-node;
       };
     }
 
-## Packages
+Packages live at `legacyPackages.<system>.<owner>.<repo>.<name>`:
 
-The list of packages we provide lives in `packages.json`, only packages without
-the `fail` attribute are considered. We keep the information about failed
-packages around to avoid attempts of rebuilding them which would consume vast
-amounts of time.
+- `<package>-<version>`, e.g. `cardano-node-10-5-1`: one specific version.
+- `<package>`, e.g. `cardano-node`: the newest published version.
 
-This list is derived from the `projects.json`, where we declare which packages
-from which repository we would like to have.
+Pin the flake input to keep a version; the catalog keeps the newest `keep`
+versions of each source (`projects.json`).
 
-Ideally a repository follows a sensible release process, and we can just use
-that as basis for our versioning, but when that is not the case, there are other
-strategies, based on tag patterns or bare branch names.
+These names replace v1's `packages.<system>.<attr>-<owner>-<repo>-<version>-<rev>`
+attributes. To upgrade, list the new names with
+`nix eval --json github:input-output-hk/capkgs#legacyPackages.x86_64-linux.<owner>.<repo> --apply builtins.attrNames`.
+
+## How it works
+
+Hydra (ci.iog.io) evaluates and builds every source: one jobset per tag or
+tracked branch. The capkgs service on the Hydra host reads Hydra's database,
+converts each successful build of a configured job with
+`nix store make-content-addressed`, verifies it from the public cache with no
+trusted keys, and records it in the catalog in the bucket. The `Sync` workflow
+mirrors that catalog into `catalog/` with nothing but `github.token`.
+
+- `projects.json`: which repositories, which of their Hydra jobsets are
+  versions, and which Hydra jobs are published under which package names.
+- `catalog/<owner>/<repo>.json`: the verified mirror of the published entries.
+
+Build failures and logs are in Hydra; capkgs keeps no other state. See
+[DESIGN.md](DESIGN.md) for the types and the pipeline.
+
+## Development
+
+    nix develop ./dev
+    just check     # unit, workflow, Hydra DB and VM tests
+    just sync      # mirror the published catalog into catalog/
 
 ## GitHub Actions
 
-`PR checks` validates JSON metadata, type-checks the Crystal updater, and checks
-Nix syntax without publishing credentials. Fork PRs run with a read-only token;
-configure GitHub's fork-workflow approval settings if maintainer approval is
-required. For manual PR checks, dispatch this workflow from reviewed `main` code
-with both `pr_number` and its full reviewed `head_sha`. A changed PR head is
-rejected. These checks do not run the complete package build and upload cycle.
+`PR checks` validates the configuration and runs the tests. Fork PRs run with
+a read-only token; configure GitHub's fork-workflow approval settings if
+maintainer approval is required. For manual PR checks, dispatch this workflow
+from reviewed `main` code with both `pr_number` and its full reviewed
+`head_sha`. A changed PR head is rejected.
 
-`Update` publishes cache contents and commits package metadata only on `main`,
-through pushes, scheduled runs, or manual dispatch without PR inputs. Protect
-`main` with required review, including workflow changes, and restrict bypass
-permissions in repository settings. Merge reviewed changes before publishing;
-do not run the updater with publishing credentials against fork code.
-
-Publishing runs are serialized. A queued run skips building and uploading if
-`main` has advanced beyond its triggering commit. A concurrent change to `main`
-during an active build can still cause the final Git push to be rejected; rerun
-the update from current `main` in that case.
-
-## TODO
-
-- [ ] Provide more statically compiled `musl` packages and nuke their references to the Nix store to allow even smaller closures.
-- [ ] Make the update scripts generally useful as a tool for the community.
-- [ ] Improve naming of packages, although verbose, it still may have collisions.
-- [ ] Run periodically on Hydra to populate our cache.
-- [ ] Automatically update this repo.
-- [ ] Maybe an easier way to force rebuilding specific packages.
-- [ ] Record _why_ a specific package is marked as failed, not just that it did. 
-- [ ] validate projects.json syntax before starting
+`Sync` runs hourly, on pushes to `main` and on dispatch. It needs no secrets:
+it reads the public cache and commits with `github.token`. A catalog entry
+whose path the cache doesn't serve fails the job and nothing is committed.
