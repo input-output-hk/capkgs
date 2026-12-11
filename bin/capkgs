@@ -1,0 +1,111 @@
+#!/usr/bin/env nu
+
+use ../capkgs
+
+# Publish what Hydra built as content-addressed closures (`publish`), or
+# mirror the published catalog into git (`sync`).
+def main []: nothing -> nothing {
+  print (help main)
+}
+
+def log [msg: string]: nothing -> nothing {
+  print --stderr $msg
+}
+
+# A source's catalog file content, parsed and checked; null when absent.
+def parse-catalog [what: string]: oneof<string, nothing> -> oneof<record, nothing> {
+  if $in == null { null } else { $in | from json | capkgs catalog validate-source $what }
+}
+
+def save-catalog [upload: record, key: string]: record -> nothing {
+  $in | to json --indent 2 | capkgs s3 write $upload ($key | capkgs catalog bucket-key) application/json
+}
+
+# Publish one source; returns the names of failed targets.
+def publish-source [cfg: record, rows: list<record>, key: string, ctx: record]: nothing -> list<string> {
+  let source = $cfg.sources | get $key
+  let versions = $rows | capkgs versions of-source $key $source { capkgs versions tags $key } | capkgs versions retained $cfg.keep
+  let all = $versions | capkgs targets of-versions $source.jobs
+  $all | capkgs targets check-collisions
+
+  # A source has no catalog before its first conversion.
+  let before = capkgs s3 read $ctx.upload ($key | capkgs catalog bucket-key) | parse-catalog $"bucket catalog of ($key)" | default {}
+  let pruned = $before | capkgs catalog prune $versions $source.jobs
+  if $pruned != $before { $pruned | save-catalog $ctx.upload $key }
+  let pending = $all | where {|t| not ($pruned | capkgs catalog has $t) }
+  log $"($key): ($versions | length) versions, ($all | length) targets, ($pending | length) to convert"
+
+  mut cat = $pruned
+  mut failed = []
+  for t in $pending {
+    let what = $"($key) ($t.system) ($t.name) \(($cfg.hydra)/build/($t.build)\)"
+    log $"converting ($what)"
+    let result = capkgs build convert $t $ctx
+    if "entry" in $result {
+      log $"published ($result.entry.path)"
+      $cat = $cat | capkgs catalog put $t $result.entry | capkgs catalog prune $versions $source.jobs
+      $cat | save-catalog $ctx.upload $key
+    } else {
+      log $"failed at ($result.failure.step): ($result.failure.reason)"
+      $failed ++= [$"($what) at ($result.failure.step)"]
+    }
+  }
+  $failed
+}
+
+# Convert every successful Hydra build of a configured job in a retained
+# version to CA, upload it and its catalog entry. Bucket credentials come
+# from AWS_SHARED_CREDENTIALS_FILE.
+def "main publish" [
+  root: path           # checkout of this repository, for projects.json
+  db: string           # libpq connection string of Hydra's database
+  s3_endpoint: string  # S3 endpoint URL of the config's bucket
+]: nothing -> nothing {
+  let cfg = capkgs projects load (capkgs paths $root).config
+  let ctx = {
+    upload: {bucket: $cfg.bucket, endpoint: $s3_endpoint, region: $cfg.region}
+    store: $cfg.store
+    nix: (capkgs build nix-version)
+  }
+  let rows = capkgs hydra read $db $cfg.sources
+
+  let failed = $cfg.sources | columns | each {|key|
+    try {
+      publish-source $cfg $rows $key $ctx
+    } catch {|e|
+      log $"($key) failed: ($e.msg)"
+      [$"($key): ($e.msg)"]
+    }
+  } | flatten
+  if ($failed | is-not-empty) {
+    error make {msg: $"($failed | length) failed:\n($failed | str join "\n")"}
+  }
+}
+
+# Mirror the published catalog of every configured source into
+# <root>/catalog, verifying each new or changed path against the store.
+def "main sync" [root: path]: nothing -> nothing {
+  let p = capkgs paths $root
+  let cfg = capkgs projects load $p.config
+  let old_paths = capkgs catalog read-dir $p.catalog | values | each { capkgs catalog entry-paths } | flatten
+  mut catalog = []
+  for key in ($cfg.sources | columns) {
+    let url = $"($cfg.store)/($key | capkgs catalog bucket-key)"
+    let content = capkgs s3 read-public $url | parse-catalog $url
+    if $content != null { $catalog ++= [{key: $key, content: $content}] }
+  }
+  let new_paths = $catalog.content | each { capkgs catalog entry-paths } | flatten | uniq | difference $old_paths
+  log $"($catalog | length) sources, ($new_paths | length) new paths to verify"
+  if ($new_paths | is-not-empty) {
+    let r = ^nix ...(capkgs build verify-args $cfg.store) ...$new_paths | complete
+    if $r.exit_code != 0 {
+      error make {msg: $"verifying ($new_paths | str join ', ') against ($cfg.store) failed: ($r.stderr)"}
+    }
+  }
+  $catalog | each {|s| [$s.key $s.content] } | into record | capkgs catalog write-dir $p.catalog
+}
+
+# Validate projects.json and the catalog mirror.
+def "main check" [root: path]: nothing -> nothing {
+  capkgs check $root
+}

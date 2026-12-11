@@ -1,6 +1,4 @@
-/cache
-/.config
 /.direnv
-hydra_key
-*.tar.zst
-*.tmp.*
+# Left by an interrupted atomic write; never committed as state.
+*.tmp
+/.ai/settings.local.json

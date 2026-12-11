@@ -1,179 +1,64 @@
 {
-  "blockfrost": {
-    "blockfrost-platform": {
-      "github_releases": true,
-      "packages": [
-        "github:blockfrost/blockfrost-platform/${tag}#packages.${system}.default"
-      ]
-    }
-  },
-  "cardano-foundation": {
-    "cardano-wallet": {
-      "github_releases": true,
-      "packages": [
-        "github:cardano-foundation/cardano-wallet/${tag}#packages.${system}.cardano-address",
-        "github:cardano-foundation/cardano-wallet/${tag}#packages.${system}.cardano-wallet"
-      ]
-    }
-  },
-  "cardano-scaling": {
-    "hydra": {
-      "github_releases": true,
-      "packages": [
-        "github:cardano-scaling/hydra/${tag}#packages.${system}.hydra-node",
-        "github:cardano-scaling/hydra/${tag}#packages.${system}.hydra-tui"
-      ]
-    }
-  },
-  "F1bonacc1": {
-    "process-compose": {
-      "github_releases": true,
-      "packages": [
-        "github:F1bonacc1/process-compose/${tag}#packages.${system}.process-compose"
-      ]
-    }
-  },
-  "input-output-hk": {
-    "cardano-census": {
-      "github_releases": true,
-      "packages": [
-        "github:input-output-hk/cardano-census/${tag}#cardano-census"
-      ],
-      "refs": [
-        "^refs/heads/main$"
-      ]
+  "schema": 3,
+  "hydra": "https://ci.iog.io",
+  "store": "https://cache.iog.io",
+  "bucket": "devx-ci",
+  "region": "auto",
+  "keep": 10,
+  "sources": {
+    "IntersectMBO/cardano-cli": {
+      "versions": "^cardano-cli-\\d+-\\d+-\\d+-\\d+$",
+      "jobs": {
+        "x86_64-linux.packages.\"cardano-cli:exe:cardano-cli\"": "cardano-cli",
+        "aarch64-linux.packages.\"cardano-cli:exe:cardano-cli\"": "cardano-cli",
+        "x86_64-darwin.packages.\"cardano-cli:exe:cardano-cli\"": "cardano-cli",
+        "aarch64-darwin.packages.\"cardano-cli:exe:cardano-cli\"": "cardano-cli"
+      }
     },
-    "cardano-cli": {
-      "github_releases": true,
-      "packages": [
-        "github:IntersectMBO/cardano-cli/${tag}#packages.${system}.\"cardano-cli:exe:cardano-cli\""
-      ]
-    },
-    "cardano-db-sync": {
-      "github_releases": true,
-      "packages": [
-        "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.cardano-db-sync",
-        "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.\"cardano-db-sync:exe:cardano-db-sync\"",
-        "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.cardano-db-tool",
-        "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.\"cardano-db-tool:exe:cardano-db-tool\"",
-        "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.cardano-smash-server",
-        "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.\"cardano-smash-server:exe:cardano-smash-server\"",
-        "github:IntersectMBO/cardano-db-sync/${tag}#packages.${system}.cardano-smash-server-no-basic-auth"
-      ],
-      "refs": [
-        "^refs/tags/13\\.9\\.0\\.0\\^\\{\\}$"
-      ]
-    },
-    "cardano-faucet": {
-      "github_releases": true,
-      "packages": [
-        "github:input-output-hk/cardano-faucet/${tag}#packages.${system}.\"cardano-faucet:exe:cardano-faucet\""
-      ],
-      "refs": [
-        "^refs/tags/\\d+\\.\\d+$",
-        "^refs/tags/leios-prototype-w\\d+[a-z]?$"
-      ]
-    },
-    "cardano-node": {
-      "github_releases": true,
-      "packages": [
-        "github:IntersectMBO/cardano-node/${tag}#bech32",
-        "github:IntersectMBO/cardano-node/${tag}#cardano-cli",
-        "github:IntersectMBO/cardano-node/${tag}#cardano-node",
-        "github:IntersectMBO/cardano-node/${tag}#cardano-submit-api",
-        "github:IntersectMBO/cardano-node/${tag}#cardano-testnet",
-        "github:IntersectMBO/cardano-node/${tag}#cardano-tracer",
-        "github:IntersectMBO/cardano-node/${tag}#db-analyser",
-        "github:IntersectMBO/cardano-node/${tag}#db-synthesizer",
-        "github:IntersectMBO/cardano-node/${tag}#db-truncater",
-        "github:IntersectMBO/cardano-node/${tag}#snapshot-converter"
-      ],
-      "refs": [
-        "^refs/tags/11\\.2\\.3\\^\\{\\}$"
-      ]
-    },
-    "cardano-ogmios": {
-      "github_releases": true,
-      "packages": [
-        "github:input-output-hk/cardano-ogmios/${tag}#packages.${system}.ogmios"
-      ],
-      "refs": [
-        "^refs/tags/v\\d+\\.\\d+\\.\\d+$"
-      ]
-    },
-    "mithril": {
-      "github_releases": true,
-      "packages": [
-        "github:input-output-hk/mithril/${tag}#mithril-client-cli",
-        "github:input-output-hk/mithril/${tag}#mithril-signer"
-      ],
-      "refs": [
-        "^refs/tags/unstable$",
-        "^refs/heads/fix-release-2506-0-hydra-ci$"
-      ]
-    },
-    "offchain-metadata-tools": {
-      "github_releases": true,
-      "packages": [
-        "github:input-output-hk/offchain-metadata-tools/${tag}#packages.${system}.metadata-server",
-        "github:input-output-hk/offchain-metadata-tools/${tag}#packages.${system}.metadata-sync",
-        "github:input-output-hk/offchain-metadata-tools/${tag}#packages.${system}.metadata-validator-github",
-        "github:input-output-hk/offchain-metadata-tools/${tag}#packages.${system}.metadata-webhook",
-        "github:input-output-hk/offchain-metadata-tools/${tag}#packages.${system}.token-metadata-creator"
-      ],
-      "refs": [
-        "^refs/tags/ops-\\d+\\-\\d+\\-\\d+$"
-      ]
-    }
-  },
-  "IntersectMBO": {
-    "credential-manager": {
-      "github_releases": true,
-      "packages": [
-        "github:IntersectMBO/credential-manager/${tag}#packages.${system}.cc-sign",
-        "github:IntersectMBO/credential-manager/${tag}#packages.${system}.orchestrator-cli",
-        "github:IntersectMBO/credential-manager/${tag}#packages.${system}.tx-bundle"
-      ]
-    },
-    "cardano-addresses": {
-      "github_releases": true,
-      "packages": [
-        "github:IntersectMBO/cardano-addresses/${tag}#packages.${system}.\"cardano-addresses:exe:cardano-address\""
-      ]
-    },
-    "cardano-config": {
-      "github_releases": false,
-      "packages": [
-        "github:IntersectMBO/cardano-config/${tag}#packages.${system}.cardano-config-exe"
-      ],
-      "refs": [
-        "^refs/tags/cardano-config-2\\.2\\.2\\.0$"
-      ]
-    }
-  },
-  "isd-project": {
-    "isd": {
-      "github_releases": true,
-      "packages": [
-        "github:isd-project/isd/${tag}#packages.${system}.isd"
-      ]
-    }
-  },
-  "johnalotoski": {
-    "blockperf": {
-      "github_releases": true,
-      "packages": [
-        "github:johnalotoski/blockperf/${tag}#blockperf"
-      ],
-      "refs": [
-        "^refs/heads/main$"
-      ]
-    },
-    "cardano-signer": {
-      "github_releases": true,
-      "packages": [
-        "github:johnalotoski/cardano-signer/${tag}#packages.${system}.cardano-signer"
-      ]
+    "IntersectMBO/cardano-node": {
+      "versions": "^\\d+-\\d+-\\d+$",
+      "jobs": {
+        "x86_64-linux.native.bech32": "bech32",
+        "x86_64-linux.native.cardano-cli": "cardano-cli",
+        "x86_64-linux.native.cardano-node": "cardano-node",
+        "x86_64-linux.native.cardano-submit-api": "cardano-submit-api",
+        "x86_64-linux.native.cardano-testnet": "cardano-testnet",
+        "x86_64-linux.native.cardano-tracer": "cardano-tracer",
+        "x86_64-linux.native.db-analyser": "db-analyser",
+        "x86_64-linux.native.db-synthesizer": "db-synthesizer",
+        "x86_64-linux.native.db-truncater": "db-truncater",
+        "x86_64-linux.native.snapshot-converter": "snapshot-converter",
+        "aarch64-linux.native.bech32": "bech32",
+        "aarch64-linux.native.cardano-cli": "cardano-cli",
+        "aarch64-linux.native.cardano-node": "cardano-node",
+        "aarch64-linux.native.cardano-submit-api": "cardano-submit-api",
+        "aarch64-linux.native.cardano-testnet": "cardano-testnet",
+        "aarch64-linux.native.cardano-tracer": "cardano-tracer",
+        "aarch64-linux.native.db-analyser": "db-analyser",
+        "aarch64-linux.native.db-synthesizer": "db-synthesizer",
+        "aarch64-linux.native.db-truncater": "db-truncater",
+        "aarch64-linux.native.snapshot-converter": "snapshot-converter",
+        "x86_64-darwin.native.bech32": "bech32",
+        "x86_64-darwin.native.cardano-cli": "cardano-cli",
+        "x86_64-darwin.native.cardano-node": "cardano-node",
+        "x86_64-darwin.native.cardano-submit-api": "cardano-submit-api",
+        "x86_64-darwin.native.cardano-testnet": "cardano-testnet",
+        "x86_64-darwin.native.cardano-tracer": "cardano-tracer",
+        "x86_64-darwin.native.db-analyser": "db-analyser",
+        "x86_64-darwin.native.db-synthesizer": "db-synthesizer",
+        "x86_64-darwin.native.db-truncater": "db-truncater",
+        "x86_64-darwin.native.snapshot-converter": "snapshot-converter",
+        "aarch64-darwin.native.bech32": "bech32",
+        "aarch64-darwin.native.cardano-cli": "cardano-cli",
+        "aarch64-darwin.native.cardano-node": "cardano-node",
+        "aarch64-darwin.native.cardano-submit-api": "cardano-submit-api",
+        "aarch64-darwin.native.cardano-testnet": "cardano-testnet",
+        "aarch64-darwin.native.cardano-tracer": "cardano-tracer",
+        "aarch64-darwin.native.db-analyser": "db-analyser",
+        "aarch64-darwin.native.db-synthesizer": "db-synthesizer",
+        "aarch64-darwin.native.db-truncater": "db-truncater",
+        "aarch64-darwin.native.snapshot-converter": "snapshot-converter"
+      }
     }
   }
 }
