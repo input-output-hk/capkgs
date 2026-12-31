@@ -4,3 +4,4 @@
 hydra_key
 *.tar.zst
 *.tmp.*
+/target
