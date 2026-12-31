@@ -1,0 +1,24 @@
+[package]
+name = "capkgs"
+version = "3.0.0"
+license = "Apache-2.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+flate2 = "1"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots","json","cookies"] }
+rusty-s3 = {version="0.10",default-features=false,features=["rustcrypto"]}
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+serde_path_to_error = "0.1"
+sha2 = "0.11"
+sqlx = {version="0.8",default-features=false,features=["runtime-tokio","postgres","json"]}
+tar = "0.4"
+tokio = {version="1",features=["full"]}
+
+[dev-dependencies]
+tokio = {version="1",features=["test-util"]}

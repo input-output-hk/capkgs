@@ -1,86 +1,89 @@
-# Content Addressed Packages
+# capkgs
 
-A collection of content-addressed package closures.
+Use packages that Hydra built without evaluating the projects they come
+from. Hydra builds them, capkgs rewrites each output as a content-addressed
+closure, and consumers fetch it with `builtins.fetchClosure`: no upstream
+inputs, no nixpkgs, no trusted keys, no substituter configuration.
+[CONTEXT.md](CONTEXT.md) defines the terms.
 
-## Purpose
+Unlike adding cache.iog.io as a substituter, consumers skip evaluating
+the upstream flakes and trust no key. Unlike FlakeHub resolved paths or
+`appendContext` pins, the expression names the cache and the path proves
+its content. Lix 2.95 removed `fetchClosure`, so Lix is not supported.
 
-This project aims to speed up development environment setup, reduce disk and CPU
-usage, and provide a smoother onboarding experience.
+## Use a package
 
-That's achieved by evaluating and building, then converting them into their
-content-addressed form using `nix store make-content-addressed`.
+Use Nix 2.35 or later with
+`experimental-features = nix-command flakes fetch-closure`. Nix caches
+the version error, so after upgrading from an older Nix, run
+`rm -rf ~/.cache/nix/eval-cache-v*` if evaluation reports a cached failure.
 
-In this process, Nix calculates the hashes of the final output, as opposed
-to the default where the hash is calculated based on the attributes of a
-derivation.
+```nix
+{
+  inputs.capkgs.url = "https://ci.iog.io/capkgs/flake.tar.gz";
+  outputs = { capkgs, ... }: {
+    packages.x86_64-linux.default =
+      capkgs.legacyPackages.x86_64-linux.IntersectMBO.cardano-node.cardano-node-12-0-1;
+  };
+}
+```
 
-Once the final hash is known, no other user has to download the sources and run
-the evaluation steps anymore, and they can fully trust the cache if the hash
-matches.
+The lock records an immutable snapshot; `nix flake update capkgs` moves
+to the newest one. Names are `<package>-<version>`, sanitised to
+`[A-Za-z0-9_-]`. List them without fetching any closure:
 
-In a sense, this does for Nix programs what Nix does for other programs.
+```sh
+nix eval --json https://ci.iog.io/capkgs/flake.tar.gz#legacyPackages.x86_64-linux \
+  --apply 'builtins.mapAttrs (_: builtins.mapAttrs (_: builtins.attrNames))'
+```
 
-Naturally, only packages that were actually built successfully are available in this fashion.
+## Deploy on the Hydra host
 
-## Usage
+capkgs reads the database of a stock Hydra. Tag
+versions come from jobsets that the GitHub bridge in
+[hydra-tools](https://github.com/input-output-hk/hydra-tools) creates.
+Import `nixosModules.default`. Every option except `enable` and `package`
+is required.
 
-At the moment, this requires the experimental `fetch-closure` feature of Nix.
-You can enable it using the `--extra-experimental-features` flag, or in your configuration.
-Additionally, this flake will only work with the `flakes` feature, although you
-may fetch the `packages.json` from this repo and use the `closure` attribute to
-pass to `fetchClosure` with traditional Nix.
+```nix
+{
+  services.capkgs = {
+    enable = true;
+    hydraUrl = "https://ci.iog.io";
+    hydraPasswordFile = "/run/secrets/capkgs-hydra";
+    database = "postgresql://capkgs@localhost/hydra?host=/run/postgresql";
+    store = "https://cache.iog.io";
+    bucket = "cache";
+    region = "auto";
+    s3Endpoint = "https://account.r2.cloudflarestorage.com";
+    credentialsFile = "/run/secrets/capkgs-aws";
+    listen = "127.0.0.1:8800";
+    sources."IntersectMBO/cardano-node" = {
+      tags = { pattern = "^[0-9]+\\.[0-9]+\\.[0-9]+$"; keep = 2; };
+      pins."11.2.4" = "206291115de9cc2c6661827e60748468062f421b";
+      programs = {};
+      jobs."x86_64-linux.cardano-node" = "cardano-node";
+    };
+  };
+  services.nginx.virtualHosts."ci.iog.io".locations."= /capkgs/flake.tar.gz".proxyPass =
+    "http://127.0.0.1:8800/flake.tar.gz";
+}
+```
 
-Packages are referenced by a `<org>/<repo>/<version>/<name>` schema.
+`jobs` maps Hydra jobs to package names. `tags = null` publishes pins
+only. `programs` overrides the executable; `{}` detects it.
 
-    {
-      inputs.capkgs.url = "github:input-output-hk/capkgs";
-      outputs = {capkgs, ...}: {
-        packages.x86_64-linux.cardano-node =
-         capkgs.packages.x86_64-linux.input-output-hk-cardano-node-8-2-0-pre-cardano-node-exe-cardano-node-8-2-0;
-      };
-    }
+The host needs a Hydra user `capkgs` owning project `capkgs`, and a
+read-only Postgres role `capkgs` mapped by `hydra-users capkgs capkgs`.
+Keep the service out of Nix's trusted users. `credentialsFile` holds R2/S3
+access keys in AWS shared-credentials format (`[default]` profile), with
+read and write on the bucket that the public store serves.
+Never delete a snapshot or a closure one references.
 
-## Packages
+Watch `capkgs_source_failed` and `capkgs_failed_targets` on
+`127.0.0.1:8800/metrics`, and `journalctl -u capkgs-jobsets -u capkgs`
+for failed steps with Hydra build links.
 
-The list of packages we provide lives in `packages.json`, only packages without
-the `fail` attribute are considered. We keep the information about failed
-packages around to avoid attempts of rebuilding them which would consume vast
-amounts of time.
+## Development
 
-This list is derived from the `projects.json`, where we declare which packages
-from which repository we would like to have.
-
-Ideally a repository follows a sensible release process, and we can just use
-that as basis for our versioning, but when that is not the case, there are other
-strategies, based on tag patterns or bare branch names.
-
-## GitHub Actions
-
-`PR checks` validates JSON metadata, type-checks the Crystal updater, and checks
-Nix syntax without publishing credentials. Fork PRs run with a read-only token;
-configure GitHub's fork-workflow approval settings if maintainer approval is
-required. For manual PR checks, dispatch this workflow from reviewed `main` code
-with both `pr_number` and its full reviewed `head_sha`. A changed PR head is
-rejected. These checks do not run the complete package build and upload cycle.
-
-`Update` publishes cache contents and commits package metadata only on `main`,
-through pushes, scheduled runs, or manual dispatch without PR inputs. Protect
-`main` with required review, including workflow changes, and restrict bypass
-permissions in repository settings. Merge reviewed changes before publishing;
-do not run the updater with publishing credentials against fork code.
-
-Publishing runs are serialized. A queued run skips building and uploading if
-`main` has advanced beyond its triggering commit. A concurrent change to `main`
-during an active build can still cause the final Git push to be rejected; rerun
-the update from current `main` in that case.
-
-## TODO
-
-- [ ] Provide more statically compiled `musl` packages and nuke their references to the Nix store to allow even smaller closures.
-- [ ] Make the update scripts generally useful as a tool for the community.
-- [ ] Improve naming of packages, although verbose, it still may have collisions.
-- [ ] Run periodically on Hydra to populate our cache.
-- [ ] Automatically update this repo.
-- [ ] Maybe an easier way to force rebuilding specific packages.
-- [ ] Record _why_ a specific package is marked as failed, not just that it did. 
-- [ ] validate projects.json syntax before starting
+`nix develop`, then `nix flake check -L` on x86_64 Linux with KVM.
